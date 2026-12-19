@@ -47,6 +47,32 @@ h3{margin:12px 0 4px}
 #cartfab{display:none!important}
 #prn{display:none}
 @media print{body>*:not(#prn){display:none!important}#prn{display:block!important;direction:rtl;color:#000;background:#fff;font-size:12px;font-family:-apple-system,'Segoe UI',Tahoma,sans-serif}body{background:#fff!important;padding:0!important}:root{padding:0!important}#prn table{width:100%;border-collapse:collapse;margin:6px 0}#prn th,#prn td{border:1px solid #444;padding:4px;text-align:right;color:#000}#prn th{background:#eee}.pb{page-break-inside:avoid;margin-bottom:14px}}
+body:has(.gate){padding:0;background:#080818}
+body:has(.gate) :is(header,nav,#cartfab){display:none!important}
+#m:has(.gate){padding:0}
+.gate{isolation:isolate;position:relative;display:grid;place-items:center;min-height:100vh;min-height:100dvh;padding:24px 16px;overflow:hidden;color:#fafaff;color-scheme:dark;background:radial-gradient(ellipse at 80% 0%,#23145c,transparent 65%),#060617}
+.gate:before,.gate:after{content:"";position:absolute;inset:-40%;z-index:-1;background:conic-gradient(from 30deg at 50% 52%,#07071f 4%,#321476 10%,#8734e8 13%,#fb8deb 14%,#7535f7 16%,#123eaf 18%,#090928 25% 47%,#0762bd 52%,#6bfbff 54%,#5341ff 56%,#2c1274 61%,#080720 70%);filter:blur(24px);animation:prism 16s ease-in-out infinite alternate}
+.gate:after{transform:scaleY(-1);opacity:.44;mix-blend-mode:screen;animation-direction:alternate-reverse;animation-duration:22s}
+@keyframes prism{from{translate:-6% 5%;rotate:-26deg}to{translate:8% -6%;rotate:38deg}}
+@media(prefers-reduced-motion:reduce){.gate:before,.gate:after{animation:none}}
+.access{width:min(100%,432px);padding:clamp(22px,6vw,34px);border:1px solid #ffffff29;border-radius:18px;background:radial-gradient(ellipse 65% 25% at top,#ffffff10,transparent),#101019f7;box-shadow:0 20px 50px #0009;text-align:center}
+.access svg{width:19px;height:19px;flex:none}
+.access .spark{display:grid;place-items:center;width:44px;height:44px;margin:0 auto 14px;border:1px solid #ffffff30;background:#ffffff0c;border-radius:13px}
+.access h2{margin:0;font-size:24px}
+.access p{font-size:14px;color:#b8b8cb;margin:7px 0 24px;line-height:1.7}
+.access label{display:block;text-align:right;font-size:14px;margin:16px 0 7px}
+.access .field{display:flex;align-items:center;padding-inline:13px 0;gap:10px;border:1px solid #383847;border-radius:10px;background:#191923;color:#aaaabe}
+.access .field:focus-within{border-color:#b3a4ff;box-shadow:0 0 0 3px #ae94ff20}
+.access input{background:transparent;outline:none;margin:0;border:0;min-width:0;padding:13px 0;color:white;accent-color:#c6baff}
+.access input::placeholder{color:#9797ad}
+.access .remember{display:flex;align-items:center;gap:9px;margin:18px 0}
+.access input[type=checkbox]{width:17px;height:17px;outline:revert}
+.access button{cursor:pointer;border:0;display:flex;align-items:center;justify-content:center;background:none;color:#bdbdd0;min-height:44px;min-width:44px}
+.access button:hover{color:white}
+.access .submit{margin-top:20px;width:100%;gap:10px;border-radius:10px;font-weight:700;color:#101019;background:#f6f5ff}
+.access .submit:hover{background:#ddd8ff}
+.access .disconnect{border-top:1px solid #ffffff1f;width:100%;margin-top:22px;padding:16px 0 0;font-size:13px;min-height:36px}
+.access .notice:not(:empty){margin:12px 0;background:#fb718517;border:1px solid #fb718550;border-radius:9px;color:#ffafbf;font-size:14px;padding:10px}
 </style>
 </head>
 <body>
@@ -62,10 +88,16 @@ const $=s=>document.querySelector(s);
 const def=()=>({items:[],sups:[],custs:[],sales:[],n:0});
 let db=def();
 let device=localStorage.shopDevice||'', rev=0, busy=false, pending=null, blocked=false;
-const statusText=t=>$('#sync').textContent=t;
+const statusText=t=>{
+ $('#sync').textContent=t;
+ if($('#device')){
+  $('.access .submit').disabled=t==='جارٍ الاتصال…';
+  $('#accessError').textContent=t;
+ }
+}
 function activateShop(){
  device=$('#device').value.trim();
- if(device) syncShop();
+ if(device){statusText('جارٍ الاتصال…');syncShop()}
 }
 function save(){
  if(!rev||blocked)return;
@@ -122,7 +154,8 @@ async function syncShop(){
  finally{busy=false}
 }
 function startShop(){
- $('#m').innerHTML='<div class="card"><h3>فتح بيانات المحل</h3><input id="device" type="password" placeholder="رمز تفعيل المحل" autocomplete="off"><button class="btn" onclick="activateShop()">اتصال</button></div>';
+ $('#m').innerHTML=vLogin(true);
+ if(device)statusText('جارٍ الاتصال…');
  pending=sessionStorage.shopPending||null;
  syncShop();setInterval(syncShop,6000);
  document.addEventListener('visibilitychange',syncShop);
@@ -166,30 +199,60 @@ function R(){
  if(cartOpen)cartView();
 }
 /* ---------- الدخول والرصيد ---------- */
-function vLogin(){return `<div class="card" style="margin-top:40px;text-align:center"><div style="font-size:48px">🚬</div><h3>Prof Cigarettes</h3><input id="lu" placeholder="اسم المستخدم" autocapitalize="none" autocomplete="username"><input id="lp" type="password" placeholder="كلمة المرور" autocomplete="current-password"><button class="btn" style="width:100%;margin-top:6px" onclick="login()">دخول</button><div class="mu" style="margin-top:10px"><button class="btn g s" onclick="localStorage.removeItem(sessionKey);localStorage.removeItem('shopDevice');location.reload()">فصل الجهاز</button></div></div>`}
+function gateIcon(path){
+ return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="'+path+'"/></svg>'
+}
+function vLogin(activation=false){
+ const icon=gateIcon;
+ return `<div class="gate"><form class="access" onsubmit="event.preventDefault();${activation?'activateShop()':'login()'}">
+ <div class="spark">${icon('M10 3Q11 11 19 12Q11 13 10 21Q9 13 1 12Q9 11 10 3ZM19 2v6M16 5h6M20 16v4M18 18h4')}</div>
+ <h2>${activation?'تفعيل الجهاز':'أهلًا بعودتك'}</h2>
+ <p>${activation?'أدخل رمز المحل لفتح':'سجّل الدخول إلى'} <bdi>Prof Cigarettes</bdi></p>
+ <div class="notice" role="alert" id="accessError"></div>
+ ${activation?'':`<label for="lu">اسم المستخدم</label><div class="field">${icon('M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21v-2a5 5 0 0 1 5-5h6a5 5 0 0 1 5 5v2')}<input id="lu" placeholder="أدخل اسم المستخدم" required autocapitalize="none" autocomplete="username"></div>`}
+ <label for="${activation?'device':'lp'}">${activation?'رمز تفعيل المحل':'كلمة المرور'}</label>
+ <div class="field">${icon('M5 10h14v11H5zM8 10V7a4 4 0 1 1 8 0v3M12 14v3')}
+ <input id="${activation?'device':'lp'}" type="password" required placeholder="••••••••" autocomplete="${activation?'off':'current-password'}">
+ <button type="button" aria-label="إظهار الرمز" aria-pressed="false" onclick="const x=this.previousElementSibling;x.type=x.type==='password'?'text':'password';this.setAttribute('aria-pressed',x.type==='text')">${icon('M2 12Q12-3 22 12Q12 27 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0')}</button></div>
+ ${activation?'':'<label class="remember"><input type="checkbox" checked id="remember">تذكّرني على هذا الجهاز</label>'}
+ <button class="submit">${activation?'تفعيل الجهاز':'تسجيل الدخول'}${icon('M20 12H4m7-7-7 7 7 7')}</button>
+ ${activation?'':`<button type="button" class="disconnect" onclick="logout();localStorage.removeItem('shopDevice');location.reload()">فصل الجهاز عن المحل</button>`}
+ </form></div>`
+}
 const sessionKey='prof.cashier.session';
 async function accountTag(a){
  const bytes=new TextEncoder().encode(JSON.stringify([device,a.u,a.r,a.p]));
  return btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))));
 }
+function currentSession(){return sessionStorage.getItem(sessionKey)||localStorage.getItem(sessionKey)}
 async function rememberAccount(a){
  const tag=await accountTag(a);
- localStorage.setItem(sessionKey,tag);
+ const keep=$('#remember')?.checked??!!localStorage.getItem(sessionKey);
+ (keep?sessionStorage:localStorage).removeItem(sessionKey);
+ (keep?localStorage:sessionStorage).setItem(sessionKey,tag);
  me=a.u;role=a.r;
 }
 async function restoreShopSession(){
- const tag=localStorage.getItem(sessionKey);
+ const tag=currentSession();
  if(!tag){if(role)logout();return}
  for(const a of db.accts){
   if(await accountTag(a)===tag){
-   if(localStorage.getItem(sessionKey)!==tag)return;
+   if(currentSession()!==tag)return;
    me=a.u;role=a.r;return;
   }
  }
- if(localStorage.getItem(sessionKey)===tag)logout();
+ if(currentSession()===tag)logout();
 }
-async function login(){const u=$('#lu').value.trim().toLowerCase(),p=$('#lp').value;const a=db.accts.find(x=>x.u.toLowerCase()===u&&x.p===p);if(a){await rememberAccount(a);tab='sell';R()}else alert('اسم المستخدم أو كلمة المرور غير صحيحة')}
-function logout(){localStorage.removeItem(sessionKey);role=null;me='';cart=[];cl();cl2();R()}
+async function login(){
+ const u=$('#lu').value.trim().toLowerCase(),p=$('#lp').value;
+ const a=db.accts.find(x=>x.u.toLowerCase()===u&&x.p===p);
+ if(!a){$('#accessError').textContent='اسم المستخدم أو كلمة المرور غير صحيحة';return}
+ const btn=$('.access .submit');
+ btn.disabled=true;btn.textContent='جارٍ تسجيل الدخول…';
+ try{await rememberAccount(a);tab='sell';R()}
+ catch{btn.disabled=false;btn.textContent='تسجيل الدخول';$('#accessError').textContent='تعذّر حفظ الجلسة. تحقق من إعدادات المتصفح.'}
+}
+function logout(){sessionStorage.removeItem(sessionKey);localStorage.removeItem(sessionKey);role=null;me='';cart=[];cl();cl2();R()}
 window.addEventListener('storage',e=>{
  if(e.key==='shopDevice'||e.key===null)location.reload();
  else if(e.key===sessionKey&&role){role=null;me='';cart=[];cl();cl2();R()}

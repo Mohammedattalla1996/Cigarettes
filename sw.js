@@ -1,4 +1,4 @@
-const C='pc-v26',F=['./manifest.webmanifest','./icon-180.png','./icon-192.png','./icon-512.png'];
+const C='pc-v27',F=['./manifest.webmanifest','./icon-180.png','./icon-192.png','./icon-512.png'];
 const clean=r=>r.redirected?r.blob().then(b=>new Response(b,{status:200,headers:r.headers})):r;
 self.addEventListener('install',e=>{e.waitUntil((async()=>{
  const c=await caches.open(C);
@@ -13,3 +13,4 @@ self.addEventListener('fetch',e=>{const q=e.request;if(new URL(q.url).origin!==s
   if(hit){e.waitUntil(net);return hit}
   return (await net)||new Response('offline',{status:503})})());return}
  e.respondWith(caches.match(q,{ignoreSearch:true}).then(r=>r||fetch(q).then(n=>{const k=n.clone();caches.open(C).then(x=>x.put(q,k));return n})))});
+
