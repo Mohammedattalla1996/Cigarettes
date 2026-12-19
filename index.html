@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Prof Cigarettes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="theme-color" content="#060617"><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png">
 <title>Prof Cigarettes</title>
 <style>
@@ -74,7 +74,8 @@ body:has(.gate) :is(header,nav,#cartfab){display:none!important}
 
 /* ---------- تنسيق متجاوب لكل أحجام الهواتف ---------- */
 html{font-size:clamp(14px,3.9vw,17px)}
-body{overflow-x:hidden}
+html,body{overflow-x:hidden;width:100%;max-width:100%}
+.chips{max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}
 header,main,nav{max-width:560px;margin-left:auto;margin-right:auto}
 header{padding-left:max(14px,env(safe-area-inset-left,0px));padding-right:max(14px,env(safe-area-inset-right,0px))}
 main{padding-left:clamp(8px,3vw,14px);padding-right:clamp(8px,3vw,14px);width:100%}
@@ -109,6 +110,7 @@ input,select,textarea{max-width:100%;min-width:0}
  .ov{align-items:center;justify-content:center}
  .ov>.md{border-radius:18px;max-height:88%}
 }
+.favg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:6px 0}.favg button{white-space:normal;overflow-wrap:anywhere;min-height:44px;width:100%}
 </style>
 </head>
 <body>
@@ -667,7 +669,7 @@ function cartLines(){return cart.map((l,k)=>{
  return `<div class="card row sp"><div style="flex:1"><b>${esc(i.name)}${l.f?' - '+esc(l.f):''}</b><div class="mu">${f(i.sell)} × ${l.q}${i.u!=='p'?' '+unit(i):''} = ${f(i.sell*l.q)}</div></div>${i.u!=='p'?`<input type="number" inputmode="decimal" style="width:80px" value="${l.q}" onchange="setq(${k},this.value)">`:`<button class="btn g s" onclick="setq(${k},${l.q-1})">−</button><b>${l.q}</b><button class="btn g s" onclick="setq(${k},${l.q+1})">+</button>`}<button class="btn g s" onclick="setq(${k},0)">✕</button></div>`}).join('')}
 function vSell2(){const favs=db.items.filter(i=>i.fav),tot=ctotal(),net=Math.max(0,tot-(+dsc||0)),amt=mode==='later'&&dtype==='amount';
  return `<input id="isq" placeholder="🔍 ابحث عن صنف" value="${esc(isq)}" oninput="isq=this.value;fillIsel()"><select id="isel" onchange="pickItem(this.value)">${iOpts()}</select>
- <div class="chips">${favs.map(i=>`<button class="btn s" onclick="add('${i.id}')">⭐ ${esc(i.name)}</button>`).join('')}<button class="btn g s" onclick="rollForm()">🚬 سجائر لف</button></div>
+ <div class="favg">${favs.map(i=>`<button class="btn s" onclick="add('${i.id}')">⭐ ${esc(i.name)}</button>`).join('')}</div><button class="btn g" style="width:100%;margin:6px 0" onclick="rollForm()">🚬 سجائر لف</button>
  ${cart.length?cartLines():'<p class="mu" style="text-align:center;margin:10px 0">اختر الأصناف من القائمة أعلاه</p>'}
  <div class="card"><div class="row sp"><span>الإجمالي</span><b>${f(tot)}</b></div>
  ${amt?'':`<input type="number" inputmode="decimal" placeholder="خصم من الإجمالي (اختياري)" value="${dsc}" oninput="dsc=this.value;$('#nt2').textContent=f(Math.max(0,ctotal()-(+dsc||0)))"><div class="row sp"><b>المطلوب</b><b id="nt2" style="font-size:22px">${f(net)}</b></div>`}
