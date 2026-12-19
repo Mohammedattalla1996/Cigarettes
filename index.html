@@ -50,7 +50,7 @@ h3{margin:12px 0 4px}
 </style>
 </head>
 <body>
-<header><span>🚬 Prof Cigarettes<br><small id="dt"></small></span><span id="bal" style="text-align:left"></span></header>
+<header><span>🚬 Prof Cigarettes<br><small id="dt"></small><br><small id="sync"></small></span><span id="bal" style="text-align:left"></span></header>
 <main id="m"></main>
 <nav id="nv"></nav>
 <div id="prn"></div>
@@ -60,9 +60,74 @@ h3{margin:12px 0 4px}
 <script>
 const $=s=>document.querySelector(s);
 const def=()=>({items:[],sups:[],custs:[],sales:[],n:0});
-let db;try{db=JSON.parse(localStorage.getItem('pc')||'')||def()}catch(e){db=def()}
-db.users=db.users||{admin:'admin123',user:'user123'};db.adj=db.adj||[];db.exps=db.exps||[];db.buys=db.buys||[];db.spays=db.spays||[];db.slog=db.slog||[];db.sadj=db.sadj||[];db.roll=db.roll||{g:0.4,lz:0,ot:0};db.accts=db.accts||[{u:'admin',p:(db.users&&db.users.admin)||'admin123',r:'admin'},{u:'user',p:(db.users&&db.users.user)||'user123',r:'user'}];
-function save(){try{localStorage.setItem('pc',JSON.stringify(db))}catch(e){alert('المساحة ممتلئة، صدّر نسخة احتياطية واحذف صوراً')}}
+let db=def();
+let device=localStorage.shopDevice||'', rev=0, busy=false, pending=null, blocked=false;
+const statusText=t=>$('#sync').textContent=t;
+function activateShop(){
+ device=$('#device').value.trim();
+ if(device) syncShop();
+}
+function save(){
+ if(!rev||blocked)return;
+ const body=JSON.stringify({seen:rev,payload:db,request_id:crypto.randomUUID()});
+ pending=body;
+ try{sessionStorage.shopPending=body}catch{alert('لا تغلق الصفحة حتى تكتمل المزامنة')}
+ statusText('جارٍ الحفظ…');
+ syncShop();
+}
+function conflict(body){
+ blocked=true;
+ statusText('تعارض في الحفظ');
+ const a=document.createElement('a');
+ a.href=URL.createObjectURL(new Blob([JSON.stringify(JSON.parse(body).payload)],{type:'application/json'}));
+ a.download='unsynced.json';a.textContent='تنزيل نسخة العمليات غير المحفوظة';
+ const dialog=document.createElement('dialog');
+ dialog.innerHTML='<h3>لم تُحفظ التغييرات الأخيرة</h3><p>سبقك جهاز آخر بالحفظ. نزّل نسختك ثم افتح بيانات المحل وأعد إدخال التغييرات الناقصة.</p>';
+ dialog.append(a);
+ a.onclick=()=>{dialog.querySelector('button').disabled=false};
+ const b=document.createElement('button');b.className='btn';b.disabled=true;b.textContent='فتح أحدث بيانات المحل';
+ b.onclick=()=>{sessionStorage.removeItem('shopPending');location.reload()};
+ dialog.append(b);dialog.oncancel=e=>e.preventDefault();document.body.append(dialog);dialog.showModal();
+}
+async function syncShop(){
+ if(!device||busy||blocked||(!pending&&document.hidden))return;
+ busy=true;
+ const sent=pending;
+ try{
+ const res=await fetch('https://lshfyugudmadxprdeldr.supabase.co/rest/v1/rpc/shop_sync',{
+ method:'POST',headers:{apikey:'sb_publishable_fwvkkxUd28Kc_mYFdEqoqg_cK454ecT','Content-Type':'application/json'},
+ body:JSON.stringify({device,...(sent?JSON.parse(sent):{seen:rev})}),signal:AbortSignal.timeout(18000)});
+ if(!res.ok)throw Error([401,403].includes(res.status)?'key':'network');
+ const out=await res.json();
+ if(out.conflict)return conflict(pending);
+ if(!sent&&pending)return;
+ localStorage.shopDevice=device;
+ if(sent){
+ if(sent===pending){pending=null;sessionStorage.removeItem('shopPending')}
+ else{pending=JSON.stringify({...JSON.parse(pending),seen:out.rev});sessionStorage.shopPending=pending}
+ if(!rev){queueMicrotask(syncShop);return}
+ rev=out.rev;
+ }else if(out.data){
+ if(rev&&(cart.length||$('#ov').style.display==='flex'||$('#ov2').style.display==='flex'||document.activeElement.matches('input,textarea,select'))){
+ statusText('تحديث متاح بعد إنهاء العملية');return;
+ }
+ db=out.data;rev=out.rev;
+ if(role&&!db.accts.some(a=>a.u===me&&a.r===role))logout();
+ R();
+ }
+ statusText(pending?'جارٍ الحفظ…':'☁ متصل بالمحل');
+ if(pending)queueMicrotask(syncShop);
+ }catch(e){statusText(e.message==='key'?'رمز المحل غير صحيح':pending?'لم يُحفظ بعد · لا تغلق الصفحة':'تعذّر الاتصال · جارٍ إعادة المحاولة')}
+ finally{busy=false}
+}
+function startShop(){
+ $('#m').innerHTML='<div class="card"><h3>فتح بيانات المحل</h3><input id="device" type="password" placeholder="رمز تفعيل المحل" autocomplete="off"><button class="btn" onclick="activateShop()">اتصال</button></div>';
+ pending=sessionStorage.shopPending||null;
+ syncShop();setInterval(syncShop,6000);
+ document.addEventListener('visibilitychange',syncShop);
+ window.addEventListener('online',syncShop);
+ window.addEventListener('beforeunload',e=>{if(pending){e.preventDefault();e.returnValue=true}});
+}
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,5);
 const f=n=>(Math.round(n*100)/100)+' ₪';
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -92,7 +157,7 @@ function cl(){cartOpen=false;$('#ov').style.display='none'}
 function md(h){cartOpen=false;$('#md').innerHTML=h;$('#ov').style.display='flex'}
 function R(){
  if(!role){$('#cartfab').style.display='none';$('#nv').innerHTML='';$('#bal').innerHTML='';$('#m').innerHTML=vLogin();return}
- $('#dt').textContent=new Date().toLocaleDateString('ar-EG',{weekday:'long',day:'numeric',month:'long'})+(offOK?' · 🟢 أوفلاين جاهز':' · ⚪ أوفلاين غير جاهز');
+ $('#dt').textContent=new Date().toLocaleDateString('ar-EG',{weekday:'long',day:'numeric',month:'long'});
  $('#bal').innerHTML=role==='admin'?'<a onclick="balView()" style="cursor:pointer"><small>الرصيد ›</small><br>'+f(cashBal())+'</a> <button class="btn g s" onclick="menu()">⚙</button>':'<button class="btn g s" onclick="logout()">خروج</button>';
  $('#nv').innerHTML=TABS.filter(t=>role==='admin'||(t[0]!=='sup'&&t[0]!=='rep'&&t[0]!=='exp')).map(t=>`<button class="${tab===t[0]?'on':''}" onclick="tab='${t[0]}';R()"><b>${t[1]}</b>${t[2]}</button>`).join('');
  $('#m').innerHTML=({sell:vSell2,stock:vStock,cust:vCust,sup:vSup,exp:vExp,rep:vRep})[tab]();
@@ -100,7 +165,7 @@ function R(){
  if(cartOpen)cartView();
 }
 /* ---------- الدخول والرصيد ---------- */
-function vLogin(){return `<div class="card" style="margin-top:40px;text-align:center"><div style="font-size:48px">🚬</div><h3>Prof Cigarettes</h3><input id="lu" placeholder="اسم المستخدم" autocapitalize="none" autocomplete="username"><input id="lp" type="password" placeholder="كلمة المرور" autocomplete="current-password"><button class="btn" style="width:100%;margin-top:6px" onclick="login()">دخول</button><div class="mu" style="margin-top:10px">${offOK?'🟢 جاهز للعمل بدون إنترنت':'⚪ غير جاهز للأوفلاين بعد، أبقِ الصفحة مفتوحة ثم أعد فتحها'}</div></div>`}
+function vLogin(){return `<div class="card" style="margin-top:40px;text-align:center"><div style="font-size:48px">🚬</div><h3>Prof Cigarettes</h3><input id="lu" placeholder="اسم المستخدم" autocapitalize="none" autocomplete="username"><input id="lp" type="password" placeholder="كلمة المرور" autocomplete="current-password"><button class="btn" style="width:100%;margin-top:6px" onclick="login()">دخول</button><div class="mu" style="margin-top:10px"><button class="btn g s" onclick="localStorage.removeItem('shopDevice');location.reload()">فصل الجهاز</button></div></div>`}
 function login(){const u=$('#lu').value.trim().toLowerCase(),p=$('#lp').value;const a=db.accts.find(x=>x.u.toLowerCase()===u&&x.p===p);if(a){role=a.r;me=a.u;tab='sell';R()}else alert('اسم المستخدم أو كلمة المرور غير صحيحة')}
 function logout(){role=null;me='';cart=[];cl();cl2();R()}
 function menu(){md(`<h3>الإعدادات</h3><div class="mu">سجائر اللف: وزن السيجارة (غ) ثم سعر السيجارة لكل نوع ورق (اتركه فارغاً ليُحسب من سعر الغرام)</div><input id="ro1" type="number" inputmode="decimal" value="${db.roll.g}"><input id="ro2" type="number" inputmode="decimal" placeholder="سعر سيجارة لزق" value="${db.roll.lz||''}"><input id="ro3" type="number" inputmode="decimal" placeholder="سعر سيجارة أوتومان" value="${db.roll.ot||''}"><button class="btn" style="width:100%" onclick="saveSet()">حفظ الإعدادات</button><h3>المستخدمون</h3>${db.accts.map((a,k)=>`<div class="card row sp"><div><b>${esc(a.u)}</b><div class="mu">${a.r==='admin'?'مدير':'بائع'}</div></div><div class="row"><button class="btn g s" onclick="acctForm(${k})">تعديل</button><button class="btn g s" onclick="delAcct(${k})">حذف</button></div></div>`).join('')}<button class="btn" style="width:100%" onclick="acctForm(-1)">＋ مستخدم جديد</button><button class="btn g" style="width:100%;margin-top:8px" onclick="cl();logout()">تسجيل الخروج</button>`)}
@@ -511,8 +576,8 @@ function impFile(el){const fl=el.files[0];if(!fl)return;const r=new FileReader()
 function impData(t){try{const d=JSON.parse(t);if(!d.items||!d.sales)throw 0;ask('سيتم استبدال كل البيانات الحالية. متابعة؟',()=>{db=d;db.users=db.users||{admin:'admin123',user:'user123'};db.adj=db.adj||[];db.exps=db.exps||[];db.buys=db.buys||[];db.spays=db.spays||[];db.slog=db.slog||[];db.sadj=db.sadj||[];db.roll=db.roll||{g:0.4,lz:0,ot:0};db.accts=db.accts||[{u:'admin',p:(db.users&&db.users.admin)||'admin123',r:'admin'},{u:'user',p:(db.users&&db.users.user)||'user123',r:'user'}];save();cl();R()})}catch(e){alert('الملف أو النص غير صالح')}}
 function imp(){impData($('#bt').value)}
 function bk(){md(`<h3>نسخة احتياطية</h3><p class="mu">حجم البيانات الحالي ≈ ${Math.round(JSON.stringify(db).length/1024)} ك.ب. الصور هي الجزء الأكبر عادةً.</p><button class="btn" style="width:100%;margin:4px 0" onclick="expFile(true)">📤 تصدير كملف (مع الصور)</button><button class="btn g" style="width:100%;margin:4px 0" onclick="expFile(false)">📤 تصدير كملف بدون صور (أصغر)</button><div class="mu">تُفتح قائمة المشاركة: اختر حفظ في الملفات أو واتساب أو AirDrop.</div><h3>استيراد</h3><input type="file" onchange="impFile(this)"><div class="mu">اختر ملف النسخة الاحتياطية، وسيستبدل البيانات الحالية.</div><details style="margin-top:8px"><summary class="mu">استيراد من نص (للنسخ القديمة)</summary><textarea id="bt" rows="3" placeholder="الصق النص هنا"></textarea><button class="btn r" style="width:100%" onclick="imp()">استيراد من النص</button></details><button class="btn g" style="width:100%;margin-top:8px" onclick="cl()">إغلاق</button>`)}
-let offOK=false;if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js').then(()=>navigator.serviceWorker.ready).then(()=>{offOK=true;R()}).catch(()=>{})}
-R();
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+startShop();
 </script>
 </body>
 </html>
