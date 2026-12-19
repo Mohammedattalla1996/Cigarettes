@@ -87,7 +87,7 @@ body:has(.gate) :is(header,nav,#cartfab){display:none!important}
 const $=s=>document.querySelector(s);
 const def=()=>({items:[],sups:[],custs:[],sales:[],n:0});
 let db=def();
-let device=localStorage.shopDevice||'', rev=0, busy=false, pending=null, blocked=false;
+let device=localStorage.shopDevice||'', rev=0, busy=false, blocked=false;
 const statusText=t=>{
  $('#sync').textContent=t;
  if($('#device')){
@@ -97,70 +97,198 @@ const statusText=t=>{
 }
 function activateShop(){
  device=$('#device').value.trim();
- if(device){statusText('جارٍ الاتصال…');syncShop()}
+ if(device){navigator.storage?.persist?.().catch(()=>{});statusText('جارٍ الاتصال…');syncShop()}
 }
-function save(){
- if(!rev||blocked)return;
- const body=JSON.stringify({seen:rev,payload:db,request_id:crypto.randomUUID()});
- pending=body;
- try{sessionStorage.shopPending=body}catch{alert('لا تغلق الصفحة حتى تكتمل المزامنة')}
- statusText('جارٍ الحفظ…');
- syncShop();
+// Three-way merge from the last acknowledged shop snapshot.
+function mergeShop(base,local,remote){
+ const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+ const added=local.sales.filter(s=>!base.sales.some(b=>b.id===s.id)).reverse();
+ let n=remote.n;
+ for(const sale of added){
+  const old=sale.no;
+  sale.no=++n;
+  for(const c of local.custs)for(const entry of c.log||[]){
+   if((entry.d===sale.d||entry.d===sale.d+1)&&entry.note)
+    entry.note=entry.note.replace(new RegExp('فاتورة #'+Number(old)+'(?![0-9])'),'فاتورة #'+sale.no);
+  }
+ }
+ local.n=n;
+ function combine(b,l,r,key,label){
+  if(same(b,l))return r;
+  if(same(b,r))return l;
+  if(key==='n'&&label==='المحل')return n;
+  if((key==='qty'||key==='q')&&[b,l,r].every(Number.isFinite))
+   return Math.round((r+l-b)*10000)/10000;
+
+  if(Array.isArray(l)&&Array.isArray(r)&&['items','custs','sups','sales','buys','adj','exps','spays','slog','sadj','log','fl'].includes(key)){
+   const index=rows=>new Map((rows||[]).map(x=>[key==='fl'?x.n:x.id,x]));
+   const B=index(b),L=index(l),S=index(r);
+   if(![B,L,S].some(m=>m.has(undefined))&&L.size===l.length&&S.size===r.length){
+    const list=[...new Set([...S.keys(),...L.keys()])].map(id=>{
+     const row=L.get(id)||S.get(id);
+     return combine(B.get(id),L.get(id),S.get(id),'row',row.name||row.n||label);
+    }).filter(Boolean);
+    if(list.every(x=>Number.isFinite(x.d)))list.sort((a,b)=>b.d-a.d);
+    return list;
+   }
+  }
+  if([b,l,r].every(v=>v&&typeof v==='object'&&!Array.isArray(v))){
+   const obj={};
+   for(const k of new Set([...Object.keys(l),...Object.keys(r)])){
+    const v=combine(b[k],l[k],r[k],k,label);
+    if(v!==undefined)Object.defineProperty(obj,k,{value:v,enumerable:true,writable:true,configurable:true});
+   }
+   return obj;
+  }
+  if(same(l,r))return l;
+  const show=v=>v===undefined?'محذوف':typeof v==='object'?'سجل كامل':String(v).slice(0,60);
+  return confirm('تعارض في '+label+' ('+key+')\nموافق لاعتماد هذا الجهاز: '+show(l)+'\nإلغاء لاعتماد المحل: '+show(r))?l:r;
+ }
+ // Keep live edits independent of the remote baseline during a retry.
+ return structuredClone(combine(base,local,remote,'shop','المحل'));
 }
-function conflict(body){
- blocked=true;
- statusText('تعارض في الحفظ');
- const a=document.createElement('a');
- a.href=URL.createObjectURL(new Blob([JSON.stringify(JSON.parse(body).payload)],{type:'application/json'}));
- a.download='unsynced.json';a.textContent='تنزيل نسخة العمليات غير المحفوظة';
- const dialog=document.createElement('dialog');
- dialog.innerHTML='<h3>لم تُحفظ التغييرات الأخيرة</h3><p>سبقك جهاز آخر بالحفظ. نزّل نسختك ثم افتح بيانات المحل وأعد إدخال التغييرات الناقصة.</p>';
- dialog.append(a);
- a.onclick=()=>{dialog.querySelector('button').disabled=false};
- const b=document.createElement('button');b.className='btn';b.disabled=true;b.textContent='فتح أحدث بيانات المحل';
- b.onclick=()=>{sessionStorage.removeItem('shopPending');location.reload()};
- dialog.append(b);dialog.oncancel=e=>e.preventDefault();document.body.append(dialog);dialog.showModal();
+let storeDB,base=null,count=0,flight=null,writing=0,replaceAll=false,ready=false;
+function openCache(){
+ return new Promise((resolve,reject)=>{
+  const req=indexedDB.open('prof-cashier-v1',1);
+  req.onupgradeneeded=()=>req.result.createObjectStore('shop');
+  req.onerror=()=>reject(req.error);
+  req.onsuccess=()=>{
+   storeDB=req.result;
+   const read=storeDB.transaction('shop').objectStore('shop').get('state');
+   read.onsuccess=()=>resolve(read.result);
+   read.onerror=()=>reject(read.error);
+  };
+ });
+}
+function persist(){
+ writing++;
+ return new Promise((resolve,reject)=>{
+  const tx=storeDB.transaction('shop','readwrite');
+  tx.oncomplete=resolve;
+  tx.onabort=()=>reject(tx.error);
+  tx.objectStore('shop').put({base,db,rev,count,flight,replaceAll},'state');
+ }).catch(()=>{
+  blocked=true;
+  statusText('فشل الحفظ المحلي');
+  alert('تعذّر حفظ البيانات على الجهاز. لا تغلق الصفحة. صدّر نسخة احتياطية ووفّر مساحة تخزين.');
+ }).finally(()=>writing--);
+}
+function indicate(online){
+ if(blocked)return;
+ const paused=navigator.onLine===false||online===false;
+ statusText((paused?'🔴 دون إنترنت':count?'🟠 جارٍ الترحيل':'🟢 متزامن')+(count?' · معلّق: '+count:''));
+}
+function save(replacing=false){
+ if(!rev||blocked)throw Error('Storage unavailable');
+ count++;replaceAll=replaceAll||replacing;
+ statusText('حفظ محلي · '+count);
+ persist().then(()=>{if(!busy){indicate();syncShop()}});
+}
+function editing(){
+ return cart.length||$('#ov').style.display==='flex'||$('#ov2').style.display==='flex'||document.activeElement.matches('input,textarea,select');
 }
 async function syncShop(){
- if(!device||busy||blocked||(!pending&&document.hidden))return;
+ if(!ready||!device||busy||blocked||document.hidden)return;
+ if(navigator.onLine===false){if(rev)indicate(false);else statusText('اتصل بالإنترنت لتفعيل الجهاز أول مرة');return}
  busy=true;
- const sent=pending;
+ let again=false;
  try{
- const res=await fetch('https://lshfyugudmadxprdeldr.supabase.co/rest/v1/rpc/shop_sync',{
- method:'POST',headers:{apikey:'sb_publishable_fwvkkxUd28Kc_mYFdEqoqg_cK454ecT','Content-Type':'application/json'},
- body:JSON.stringify({device,...(sent?JSON.parse(sent):{seen:rev})}),signal:AbortSignal.timeout(18000)});
- if(!res.ok)throw Error([401,403].includes(res.status)?'key':'network');
- const out=await res.json();
- if(out.conflict)return conflict(pending);
- if(!sent&&pending)return;
- localStorage.shopDevice=device;
- if(sent){
- if(sent===pending){pending=null;sessionStorage.removeItem('shopPending')}
- else{pending=JSON.stringify({...JSON.parse(pending),seen:out.rev});sessionStorage.shopPending=pending}
- if(!rev){queueMicrotask(syncShop);return}
- rev=out.rev;
- }else if(out.data){
- if(rev&&(cart.length||$('#ov').style.display==='flex'||$('#ov2').style.display==='flex'||document.activeElement.matches('input,textarea,select'))){
- statusText('تحديث متاح بعد إنهاء العملية');return;
+  if(count&&!flight){
+   flight={seen:rev,payload:structuredClone(db),request_id:crypto.randomUUID(),size:count};
+   await persist();
+   if(blocked)return;
+  }
+  const sent=flight;
+  if(sent)indicate();
+  const res=await fetch('https://lshfyugudmadxprdeldr.supabase.co/rest/v1/rpc/cashier_sync',{
+   method:'POST',headers:{apikey:'sb_publishable_fwvkkxUd28Kc_mYFdEqoqg_cK454ecT','Content-Type':'application/json'},
+   body:JSON.stringify(sent?{device,seen:sent.seen,payload:sent.payload,request_id:sent.request_id}:{device,seen:rev}),
+   signal:AbortSignal.timeout(18000)});
+  if(!res.ok)throw Error([401,403].includes(res.status)?'key':'network');
+  const out=await res.json();
+  if(blocked)return;
+  if(!Number.isSafeInteger(out.rev))throw Error('network');
+  localStorage.shopDevice=device;
+  if(sent&&!out.conflict){
+   base=sent.payload;rev=out.rev;count-=sent.size;flight=null;
+   if(!count)replaceAll=false;
+   await persist();
+   again=true;
+  }else if(!sent&&count){
+   again=true;
+  }else if(out.data){
+   if(rev&&(editing()||document.hidden)){
+    statusText('تحديث بعد إنهاء العملية'+(count?' · معلّق: '+count:''));return;
+   }
+   const first=!rev;
+   if(out.conflict){
+    if(replaceAll||!base){
+     if(!confirm('تغيّرت بيانات المحل. هل تريد استبدال جميع بيانات المحل بالنسخة المحلية؟ إلغاء يُبقي النسخة معلّقة.')){
+      statusText('استبدال معلّق · اضغط للمراجعة');ready=false;
+      $('#sync').onclick=()=>{ready=true;syncShop()};return;
+     }
+    }else db=mergeShop(base,structuredClone(db),out.data);
+    flight=null;again=true;
+   }else db=structuredClone(out.data);
+   rev=out.rev;base=out.data;
+   await persist();
+   if(first||role)await restoreShopSession();
+   if(first||role)R();
+  }
+  indicate();
+ }catch(e){
+  if(e.message==='key')statusText('رمز المحل غير صحيح');
+  else if(rev)indicate(false);
+  else statusText('تعذّر الاتصال · جارٍ إعادة المحاولة');
+ }finally{
+  busy=false;
+  if(again||(!flight&&count&&!blocked))setTimeout(syncShop,300);
  }
- const firstLoad=!rev;
- db=out.data;rev=out.rev;
- if(firstLoad||role)await restoreShopSession();
- R();
- }
- statusText(pending?'جارٍ الحفظ…':'☁ متصل بالمحل');
- if(pending)queueMicrotask(syncShop);
- }catch(e){statusText(e.message==='key'?'رمز المحل غير صحيح':pending?'لم يُحفظ بعد · لا تغلق الصفحة':'تعذّر الاتصال · جارٍ إعادة المحاولة')}
- finally{busy=false}
+}
+async function initOffline(){
+ try{
+  const saved=await openCache();
+  if(device&&saved){
+   ({base,db,rev,count,flight,replaceAll}=saved);
+   await restoreShopSession();R();indicate(navigator.onLine);
+  }
+  if(device&&sessionStorage.shopPending&&!saved){
+   const old=JSON.parse(sessionStorage.shopPending);
+   flight={...old,size:1};count=1;db=old.payload;rev=old.seen;
+   await persist();
+   if(!blocked)sessionStorage.removeItem('shopPending');
+   await restoreShopSession();R();
+  }
+  ready=true;
+  syncShop();setInterval(syncShop,6000);
+  document.addEventListener('visibilitychange',syncShop);
+  window.addEventListener('online',syncShop);
+  window.addEventListener('offline',()=>{if(rev)indicate(false)});
+  window.addEventListener('beforeunload',e=>{if(writing){e.preventDefault();e.returnValue=true}});
+ }catch(e){statusText('تعذّر فتح التخزين المحلي. تحقق من إعدادات المتصفح.')}
 }
 function startShop(){
+ $('#sync').onclick=syncShop;
  $('#m').innerHTML=vLogin(true);
- if(device)statusText('جارٍ الاتصال…');
- pending=sessionStorage.shopPending||null;
- syncShop();setInterval(syncShop,6000);
- document.addEventListener('visibilitychange',syncShop);
- window.addEventListener('online',syncShop);
- window.addEventListener('beforeunload',e=>{if(pending){e.preventDefault();e.returnValue=true}});
+ if(device)statusText('جارٍ فتح بيانات المحل…');
+ if(!navigator.locks)return initOffline();
+ navigator.locks.request('prof-shop-writer',{ifAvailable:true},async lock=>{
+  if(!lock){
+   $('#m').innerHTML='<div class="card">الكاشير مفتوح في نافذة أخرى. أغلقها ثم <button class="btn" onclick="location.reload()">أعد المحاولة</button></div>';return;
+  }
+  await initOffline();
+  await new Promise(resolve=>window.addEventListener('pagehide',resolve,{once:true}));
+ });
+ window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
+}
+function disconnectShop(){
+ if(count||writing||blocked)return alert('انتظر ترحيل جميع العمليات قبل فصل الجهاز');
+ blocked=true;
+ const tx=storeDB.transaction('shop','readwrite');
+ tx.onabort=()=>{blocked=false;alert('تعذّر فصل الجهاز. أعد المحاولة.')};
+ tx.objectStore('shop').clear();
+ tx.oncomplete=()=>{logout();localStorage.removeItem('shopDevice');location.reload()};
 }
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,5);
 const f=n=>(Math.round(n*100)/100)+' ₪';
@@ -216,7 +344,7 @@ function vLogin(activation=false){
  <button type="button" aria-label="إظهار الرمز" aria-pressed="false" onclick="const x=this.previousElementSibling;x.type=x.type==='password'?'text':'password';this.setAttribute('aria-pressed',x.type==='text')">${icon('M2 12Q12-3 22 12Q12 27 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0')}</button></div>
  ${activation?'':'<label class="remember"><input type="checkbox" checked id="remember">تذكّرني على هذا الجهاز</label>'}
  <button class="submit">${activation?'تفعيل الجهاز':'تسجيل الدخول'}${icon('M20 12H4m7-7-7 7 7 7')}</button>
- ${activation?'':`<button type="button" class="disconnect" onclick="logout();localStorage.removeItem('shopDevice');location.reload()">فصل الجهاز عن المحل</button>`}
+ ${activation?'':`<button type="button" class="disconnect" onclick="disconnectShop()">فصل الجهاز عن المحل</button>`}
  </form></div>`
 }
 const sessionKey='prof.cashier.session';
@@ -662,7 +790,7 @@ async function expFile(img){const js=dump(img),name='prof-backup-'+new Date().to
  try{const file=new File([js],name,{type:'application/json'});if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:name});return}}catch(e){if(e&&e.name==='AbortError')return}
  try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([js],{type:'application/json'}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500)}catch(e){alert('تعذّر التصدير')}}
 function impFile(el){const fl=el.files[0];if(!fl)return;const r=new FileReader();r.onload=()=>impData(r.result);r.readAsText(fl)}
-function impData(t){try{const d=JSON.parse(t);if(!d.items||!d.sales)throw 0;ask('سيتم استبدال كل البيانات الحالية. متابعة؟',()=>{db=d;db.users=db.users||{admin:'admin123',user:'user123'};db.adj=db.adj||[];db.exps=db.exps||[];db.buys=db.buys||[];db.spays=db.spays||[];db.slog=db.slog||[];db.sadj=db.sadj||[];db.roll=db.roll||{g:0.4,lz:0,ot:0};db.accts=db.accts||[{u:'admin',p:(db.users&&db.users.admin)||'admin123',r:'admin'},{u:'user',p:(db.users&&db.users.user)||'user123',r:'user'}];save();cl();R()})}catch(e){alert('الملف أو النص غير صالح')}}
+function impData(t){try{const d=JSON.parse(t);if(!d.items||!d.sales)throw 0;ask('سيتم استبدال كل البيانات الحالية. متابعة؟',()=>{db=d;db.users=db.users||{admin:'admin123',user:'user123'};db.adj=db.adj||[];db.exps=db.exps||[];db.buys=db.buys||[];db.spays=db.spays||[];db.slog=db.slog||[];db.sadj=db.sadj||[];db.roll=db.roll||{g:0.4,lz:0,ot:0};db.accts=db.accts||[{u:'admin',p:(db.users&&db.users.admin)||'admin123',r:'admin'},{u:'user',p:(db.users&&db.users.user)||'user123',r:'user'}];save(true);cl();R()})}catch(e){alert('الملف أو النص غير صالح')}}
 function imp(){impData($('#bt').value)}
 function bk(){md(`<h3>نسخة احتياطية</h3><p class="mu">حجم البيانات الحالي ≈ ${Math.round(JSON.stringify(db).length/1024)} ك.ب. الصور هي الجزء الأكبر عادةً.</p><button class="btn" style="width:100%;margin:4px 0" onclick="expFile(true)">📤 تصدير كملف (مع الصور)</button><button class="btn g" style="width:100%;margin:4px 0" onclick="expFile(false)">📤 تصدير كملف بدون صور (أصغر)</button><div class="mu">تُفتح قائمة المشاركة: اختر حفظ في الملفات أو واتساب أو AirDrop.</div><h3>استيراد</h3><input type="file" onchange="impFile(this)"><div class="mu">اختر ملف النسخة الاحتياطية، وسيستبدل البيانات الحالية.</div><details style="margin-top:8px"><summary class="mu">استيراد من نص (للنسخ القديمة)</summary><textarea id="bt" rows="3" placeholder="الصق النص هنا"></textarea><button class="btn r" style="width:100%" onclick="imp()">استيراد من النص</button></details><button class="btn g" style="width:100%;margin-top:8px" onclick="cl()">إغلاق</button>`)}
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
