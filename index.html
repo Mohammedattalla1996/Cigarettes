@@ -111,8 +111,9 @@ async function syncShop(){
  if(rev&&(cart.length||$('#ov').style.display==='flex'||$('#ov2').style.display==='flex'||document.activeElement.matches('input,textarea,select'))){
  statusText('تحديث متاح بعد إنهاء العملية');return;
  }
+ const firstLoad=!rev;
  db=out.data;rev=out.rev;
- if(role&&!db.accts.some(a=>a.u===me&&a.r===role))logout();
+ if(firstLoad||role)await restoreShopSession();
  R();
  }
  statusText(pending?'جارٍ الحفظ…':'☁ متصل بالمحل');
@@ -165,15 +166,40 @@ function R(){
  if(cartOpen)cartView();
 }
 /* ---------- الدخول والرصيد ---------- */
-function vLogin(){return `<div class="card" style="margin-top:40px;text-align:center"><div style="font-size:48px">🚬</div><h3>Prof Cigarettes</h3><input id="lu" placeholder="اسم المستخدم" autocapitalize="none" autocomplete="username"><input id="lp" type="password" placeholder="كلمة المرور" autocomplete="current-password"><button class="btn" style="width:100%;margin-top:6px" onclick="login()">دخول</button><div class="mu" style="margin-top:10px"><button class="btn g s" onclick="localStorage.removeItem('shopDevice');location.reload()">فصل الجهاز</button></div></div>`}
-function login(){const u=$('#lu').value.trim().toLowerCase(),p=$('#lp').value;const a=db.accts.find(x=>x.u.toLowerCase()===u&&x.p===p);if(a){role=a.r;me=a.u;tab='sell';R()}else alert('اسم المستخدم أو كلمة المرور غير صحيحة')}
-function logout(){role=null;me='';cart=[];cl();cl2();R()}
+function vLogin(){return `<div class="card" style="margin-top:40px;text-align:center"><div style="font-size:48px">🚬</div><h3>Prof Cigarettes</h3><input id="lu" placeholder="اسم المستخدم" autocapitalize="none" autocomplete="username"><input id="lp" type="password" placeholder="كلمة المرور" autocomplete="current-password"><button class="btn" style="width:100%;margin-top:6px" onclick="login()">دخول</button><div class="mu" style="margin-top:10px"><button class="btn g s" onclick="localStorage.removeItem(sessionKey);localStorage.removeItem('shopDevice');location.reload()">فصل الجهاز</button></div></div>`}
+const sessionKey='prof.cashier.session';
+async function accountTag(a){
+ const bytes=new TextEncoder().encode(JSON.stringify([device,a.u,a.r,a.p]));
+ return btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))));
+}
+async function rememberAccount(a){
+ const tag=await accountTag(a);
+ localStorage.setItem(sessionKey,tag);
+ me=a.u;role=a.r;
+}
+async function restoreShopSession(){
+ const tag=localStorage.getItem(sessionKey);
+ if(!tag){if(role)logout();return}
+ for(const a of db.accts){
+  if(await accountTag(a)===tag){
+   if(localStorage.getItem(sessionKey)!==tag)return;
+   me=a.u;role=a.r;return;
+  }
+ }
+ if(localStorage.getItem(sessionKey)===tag)logout();
+}
+async function login(){const u=$('#lu').value.trim().toLowerCase(),p=$('#lp').value;const a=db.accts.find(x=>x.u.toLowerCase()===u&&x.p===p);if(a){await rememberAccount(a);tab='sell';R()}else alert('اسم المستخدم أو كلمة المرور غير صحيحة')}
+function logout(){localStorage.removeItem(sessionKey);role=null;me='';cart=[];cl();cl2();R()}
+window.addEventListener('storage',e=>{
+ if(e.key==='shopDevice'||e.key===null)location.reload();
+ else if(e.key===sessionKey&&role){role=null;me='';cart=[];cl();cl2();R()}
+});
 function menu(){md(`<h3>الإعدادات</h3><div class="mu">سجائر اللف: وزن السيجارة (غ) ثم سعر السيجارة لكل نوع ورق (اتركه فارغاً ليُحسب من سعر الغرام)</div><input id="ro1" type="number" inputmode="decimal" value="${db.roll.g}"><input id="ro2" type="number" inputmode="decimal" placeholder="سعر سيجارة لزق" value="${db.roll.lz||''}"><input id="ro3" type="number" inputmode="decimal" placeholder="سعر سيجارة أوتومان" value="${db.roll.ot||''}"><button class="btn" style="width:100%" onclick="saveSet()">حفظ الإعدادات</button><h3>المستخدمون</h3>${db.accts.map((a,k)=>`<div class="card row sp"><div><b>${esc(a.u)}</b><div class="mu">${a.r==='admin'?'مدير':'بائع'}</div></div><div class="row"><button class="btn g s" onclick="acctForm(${k})">تعديل</button><button class="btn g s" onclick="delAcct(${k})">حذف</button></div></div>`).join('')}<button class="btn" style="width:100%" onclick="acctForm(-1)">＋ مستخدم جديد</button><button class="btn g" style="width:100%;margin-top:8px" onclick="cl();logout()">تسجيل الخروج</button>`)}
 function saveSet(){db.roll={g:+$('#ro1').value>0?+$('#ro1').value:0.4,lz:+$('#ro2').value||0,ot:+$('#ro3').value||0};save();alert('تم الحفظ')}
 function acctForm(k){const a=k>=0?db.accts[k]:{u:'',p:'',r:'user'};md(`<h3>${k>=0?'تعديل مستخدم':'مستخدم جديد'}</h3><input id="u1" placeholder="اسم المستخدم" autocapitalize="none" value="${esc(a.u)}"><input id="u2" placeholder="${k>=0?'كلمة مرور جديدة (اتركها فارغة لعدم التغيير)':'كلمة المرور'}"><select id="u3"><option value="user" ${a.r==='user'?'selected':''}>بائع (صلاحيات محدودة)</option><option value="admin" ${a.r==='admin'?'selected':''}>مدير (كل الصلاحيات)</option></select><div class="row" style="margin-top:8px"><button class="btn" style="flex:1" onclick="saveAcct(${k})">حفظ</button><button class="btn g" onclick="menu()">رجوع</button></div>`)}
-function saveAcct(k){const u=$('#u1').value.trim(),p=$('#u2').value,r=$('#u3').value;if(!u)return alert('اكتب اسم المستخدم');if(db.accts.some((x,i)=>i!==k&&x.u.toLowerCase()===u.toLowerCase()))return alert('الاسم مستخدم مسبقاً');
+async function saveAcct(k){const u=$('#u1').value.trim(),p=$('#u2').value,r=$('#u3').value;if(!u)return alert('اكتب اسم المستخدم');if(db.accts.some((x,i)=>i!==k&&x.u.toLowerCase()===u.toLowerCase()))return alert('الاسم مستخدم مسبقاً');
  if(k<0){if(!p)return alert('اكتب كلمة المرور');db.accts.push({u,p,r})}
- else{const a=db.accts[k];if(a.r==='admin'&&r!=='admin'&&db.accts.filter(x=>x.r==='admin').length<2)return alert('يجب أن يبقى مدير واحد على الأقل');const own=a.u===me;a.u=u;if(p)a.p=p;a.r=r;if(own){me=u;role=r}}
+ else{const a=db.accts[k];if(a.r==='admin'&&r!=='admin'&&db.accts.filter(x=>x.r==='admin').length<2)return alert('يجب أن يبقى مدير واحد على الأقل');const own=a.u===me;a.u=u;if(p)a.p=p;a.r=r;if(own){await rememberAccount(a)}}
  save();R();menu()}
 function delAcct(k){const a=db.accts[k];if(a.u===me)return alert('لا يمكنك حذف حسابك الحالي');if(a.r==='admin'&&db.accts.filter(x=>x.r==='admin').length<2)return alert('يجب أن يبقى مدير واحد على الأقل');ask('حذف المستخدم '+a.u+'؟',()=>{db.accts.splice(k,1);save();menu()})}
 function balView(fl){const t0=new Date().setHours(0,0,0,0),mv=moves(),ms=METH.map(m=>{const a=mv.filter(x=>x.m===m);return{m,all:a.reduce((s,x)=>s+x.a,0),td:a.filter(x=>x.d>=t0).reduce((s,x)=>s+x.a,0)}});
