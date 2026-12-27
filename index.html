@@ -717,30 +717,39 @@ function dySupAt(x,t){const b=db.buys.filter(b=>b.supId===x.id&&b.d<t);const tot
 function dyCashAt(t){return moves().filter(x=>x.d<t).reduce((s,x)=>s+x.a,0)}
 function dyValAt(t){return db.items.reduce((s,i)=>s+dyStockAt(i,t)*(i.cost||0),0)}
 function dyCapAt(t){const cu=db.custs.reduce((s,c)=>s+dyCustAt(c,t),0),su=db.sups.reduce((s,x)=>s+dySupAt(x,t),0);return{val:dyValAt(t),cash:dyCashAt(t),cust:cu,sup:su,cap:dyValAt(t)+dyCashAt(t)+cu-su}}
-function dailyView(){dyd=dyd||dstr(new Date());md(`<h3 style="margin-top:0">📋 التقرير اليومي</h3><input type="date" value="${dyd}" onchange="dailyViewDate(this.value)">`+dailyBody(dyd)+`<div class="row" style="margin-top:8px"><button class="btn s" onclick="dailyPrint()">🖨️ طباعة / PDF</button><button class="btn g" style="flex:1" onclick="cl()">إغلاق</button></div>`)}
-function dailyPrint(){cl();doPrint(`<h2>Prof Cigarettes — التقرير اليومي</h2><p>${dyd} · طُبع ${tm(Date.now())}</p>`+dailyBody(dyd))}
-function dailyBody(d){const R_=dyRange(d),A=R_.a,B=R_.b,P=dyRange(dyPrev(d)).a,
- inDay=t=>t>=A&&t<B,r2=n=>Math.round(n*100)/100,sg=v=>(v>0?'+':'')+f(r2(v)),
- cap0=dyCapAt(A),cap1=dyCapAt(B),prv=dyCapAt(P);
- const items=db.items.map(i=>{const ev=itemRows(i).filter(e=>inDay(e.d)&&!e.open);
+let dyf='',dyt='',dyItem='';
+function dyInit(){const n=dstr(new Date());if(!dyt)dyt=n;if(!dyf)dyf=n;if(dyf>dyt)dyf=dyt}
+function dyQuick(n){const t=new Date();dyt=dstr(t);dyf=n==='m'?dstr(new Date(t.getFullYear(),t.getMonth(),1)):dstr(new Date(t.getTime()-(n-1)*864e5));dailyView()}
+function dyPick(w,v){if(!v)return;if(w==='f')dyf=v;else dyt=v;if(dyf>dyt){if(w==='f')dyt=dyf;else dyf=dyt}dailyView()}
+function dailyView(){dyInit();md(`<h3 style="margin-top:0">📋 التقرير اليومي</h3><div class="row"><div style="flex:1"><div class="mu">من</div><input type="date" value="${dyf}" onchange="dyPick('f',this.value)"></div><div style="flex:1"><div class="mu">إلى</div><input type="date" value="${dyt}" onchange="dyPick('t',this.value)"></div></div><div class="row" style="margin:6px 0"><button class="btn g s" onclick="dyQuick(1)">اليوم</button><button class="btn g s" onclick="dyQuick(3)">3 أيام</button><button class="btn g s" onclick="dyQuick(7)">7 أيام</button><button class="btn g s" onclick="dyQuick('m')">الشهر</button></div>`+dailyBody(dyf,dyt)+`<div class="row" style="margin-top:8px"><button class="btn s" onclick="dailyPrint()">🖨️ طباعة / PDF</button><button class="btn g" style="flex:1" onclick="cl()">إغلاق</button></div>`)}
+function dailyPrint(){cl();doPrint(`<h2>Prof Cigarettes — التقرير من ${dyf} إلى ${dyt}</h2><p>طُبع ${tm(Date.now())}</p>`+dailyBody(dyf,dyt))}
+function dyItemLog(i,A,B){const start=dyStockAt(i,A);let run=start;const ev=itemRows(i).filter(e=>e.d>=A&&e.d<B&&!e.open).reverse();
+ const lines=ev.map(e=>{const before=run,op=e.delta<0?'−':'+',abs=Math.abs(e.delta),after=Math.round((run+e.delta)*100)/100;run=after;return `<div class="row sp" style="border-bottom:1px solid var(--bd);padding:4px 0"><span class="mu">${e.d?tm(e.d):''} · ${esc(e.t)}</span><span dir="ltr" style="white-space:nowrap">${before} ${op} ${abs} = <b>${after}</b></span></div>`}).join('');
+ return `<div class="card"><b>${esc(i.name)}</b><div class="mu">البداية ${start} ${unit(i)}</div>${lines||'<div class="mu">لا توجد حركات في هذه الفترة</div>'}<div class="row sp" style="margin-top:6px"><span>النتيجة النهائية</span><b>${run} ${unit(i)}</b></div><div class="row sp"><span class="mu">التغيّر خلال الفترة</span><b class="${run-start<0?'bad':run-start>0?'ok':''}">${run-start>0?'+':''}${Math.round((run-start)*100)/100} ${unit(i)}</b></div></div>`}
+function dailyBody(f,t){const A=new Date(f+'T00:00:00').getTime(),B=new Date(t+'T00:00:00').getTime()+864e5,inR=x=>x>=A&&x<B,r2=n=>Math.round(n*100)/100,sg=v=>(v>0?'+':'')+f2(r2(v)),f2=n=>(Math.round(n*100)/100)+' ₪';
+ const days=Math.round((B-A)/864e5),cap0=dyCapAt(A),cap1=dyCapAt(B);
+ const items=db.items.map(i=>{const ev=itemRows(i).filter(e=>inR(e.d)&&!e.open);
   const sold=-ev.filter(e=>e.t.startsWith('بيع')).reduce((s,e)=>s+e.delta,0),cons=-ev.filter(e=>e.t.startsWith('مصروف')).reduce((s,e)=>s+e.delta,0),
-   rec=ev.filter(e=>e.delta>0).reduce((s,e)=>s+e.delta,0),
-   now=i.qty,yest=dyStockAt(i,A),prevDay=dyStockAt(i,P);
-  return{i,now:r2(now),yest:r2(yest),sold:r2(sold),cons:r2(cons),rec:r2(rec),chg:r2(now-yest),cost:i.cost||0}});
- const used=items.filter(x=>x.sold||x.cons);
- const sales=db.sales.filter(x=>inDay(x.d));
+   rec=ev.filter(e=>e.delta>0&&!e.t.startsWith('بيع')).reduce((s,e)=>s+e.delta,0),start=dyStockAt(i,A),end=dyStockAt(i,B),net=r2(end-start),adj=r2(net-(rec-sold-cons));
+  return{i,start:r2(start),end:r2(end),sold:r2(sold),cons:r2(cons),rec:r2(rec),adj,net,cost:i.cost||0}});
+ const active=items.filter(x=>x.start||x.end||x.sold||x.cons||x.rec||x.adj);
+ const sales=db.sales.filter(x=>inR(x.d));
  const costUsed=sales.reduce((s,x)=>s+x.lines.reduce((t,l)=>t+l.c*l.q,0),0)+items.reduce((s,x)=>s+x.cons*x.cost,0);
  const saleVal=sales.reduce((s,x)=>s+x.lines.reduce((t,l)=>t+l.p*l.q,0),0),salesCost=sales.reduce((s,x)=>s+x.lines.reduce((t,l)=>t+l.c*l.q,0),0);
  const actual=sales.reduce((s,x)=>s+x.total,0)-salesCost;
- const row=(a,b,c)=>`<tr><td>${a}</td><td>${b}</td><td>${c}</td></tr>`;
- return `<h3>📦 المخزون</h3>${items.map(x=>`<div class="card"><b>${esc(x.i.name)}</b><div class="mu">أمس ${x.yest} ${unit(x.i)} · الآن ${x.now} ${unit(x.i)} · التغيّر ${x.chg>0?'+':''}${x.chg}</div><div class="mu">مباع ${x.sold} · مستهلك/مجاني ${x.cons} · مستلم ${x.rec}</div></div>`).join('')||'<p class="mu">لا توجد أصناف</p>'}
- <div class="mu">قيمة المخزون بسعر الجملة: أمس ${f(r2(cap0.val))} · الآن ${f(r2(cap1.val))} (الأسعار الحالية للجملة)</div>
- <h3>🧾 الزبائن (دين)</h3><table class="rt">${row('أمس',f(r2(cap0.cust)),'')}${row('اليوم',f(r2(cap1.cust)),'')}${row('الفرق',sg(cap1.cust-cap0.cust),'')}</table>
- <h3>🚚 الموردون (ما عليك)</h3><table class="rt">${row('أمس',f(r2(cap0.sup)),'')}${row('نهاية اليوم',f(r2(cap1.sup)),'')}${row('الفرق',sg(cap1.sup-cap0.sup),'')}</table>
- <h3>💰 الربح والاستهلاك</h3><table class="rt">${row('بضاعة مستهلكة بسعر الجملة',f(r2(costUsed)),'')}${row('قيمتها بسعر البيع المسجل (المبيعات)',f(r2(saleVal)),'')}${row('الربح المتوقع بالسعر المسجل',f(r2(saleVal-salesCost)),'')}${row('الربح الفعلي من المبيعات (بعد الخصم)',f(r2(actual)),'')}</table>
- <h3>🏦 رأس المال</h3><table class="rt">${row('بضاعة (بسعر الجملة)',f(r2(cap1.val)),'')}${row('نقدي ومحافظ',f(r2(cap1.cash)),'')}${row('دين الزبائن لك',f(r2(cap1.cust)),'')}${row('دين الموردين عليك','-'+f(r2(cap1.sup)),'')}${row('<b>رأس المال</b>',`<b>${f(r2(cap1.cap))}</b>`,'')}${row('التغيّر خلال اليوم',sg(cap1.cap-cap0.cap),'')}${row('نسبة التغيّر',cap0.cap>0?sg((cap1.cap-cap0.cap)/cap0.cap*100).replace(' ₪','%'):'—','')}</table>
+ const row=(a,b)=>`<tr><td>${a}</td><td><b>${b}</b></td></tr>`;
+ const sv0=items.reduce((s,x)=>s+x.start*x.cost,0),sv1=items.reduce((s,x)=>s+x.end*x.cost,0);
+ const itemSel=`<select onchange="dyItem=this.value;dailyView()"><option value="">— عرض حركة صنف معين —</option>${db.items.map(i=>`<option value="${i.id}" ${dyItem===i.id?'selected':''}>${esc(i.name)}</option>`).join('')}</select>`;
+ return `<div class="mu" style="margin:6px 0">الفترة: ${days} ${days===1?'يوم':'أيام'} · من بداية ${f} إلى نهاية ${t}</div>
+ <h3>📦 المخزون: بداية الفترة − المباع − المستهلك + المستلم ± التعديل = نهاية الفترة</h3>
+ ${active.map(x=>`<div class="card"><b>${esc(x.i.name)}</b><div dir="ltr" style="text-align:right;font-size:14px;margin-top:4px">${x.start} − ${x.sold} − ${x.cons} + ${x.rec}${x.adj?' '+(x.adj>0?'+':'−')+' '+Math.abs(x.adj):''} = <b>${x.end}</b> ${unit(x.i)}</div><div class="row sp"><span class="mu">الفرق</span><b class="${x.net<0?'bad':x.net>0?'ok':''}">${x.net>0?'+':''}${x.net} ${unit(x.i)}</b></div></div>`).join('')||'<p class="mu">لا توجد حركات مخزون في هذه الفترة</p>'}
+ <table class="rt">${row('قيمة المخزون بسعر الجملة في بداية الفترة',f2(r2(sv0)))}${row('قيمته في نهاية الفترة',f2(r2(sv1)))}${row('الفرق',sg(sv1-sv0))}</table>
+ <h3>🔎 حركة صنف محدد</h3>${itemSel}${dyItem&&find('items',dyItem)?dyItemLog(find('items',dyItem),A,B):''}
+ <h3>🧾 الزبائن (الدين)</h3><table class="rt">${row('في بداية الفترة',f2(r2(cap0.cust)))}${row('في نهاية الفترة',f2(r2(cap1.cust)))}${row('الفرق',sg(cap1.cust-cap0.cust))}</table>
+ <h3>🚚 الموردون (ما عليك)</h3><table class="rt">${row('في بداية الفترة',f2(r2(cap0.sup)))}${row('في نهاية الفترة',f2(r2(cap1.sup)))}${row('الفرق',sg(cap1.sup-cap0.sup))}</table>
+ <h3>💰 الربح والاستهلاك</h3><table class="rt">${row('بضاعة مستهلكة بسعر الجملة',f2(r2(costUsed)))}${row('قيمتها بسعر البيع المسجل',f2(r2(saleVal)))}${row('الربح المتوقع بالسعر المسجل',f2(r2(saleVal-salesCost)))}${row('الربح الفعلي من المبيعات (بعد الخصم)',f2(r2(actual)))}</table>
+ <h3>🏦 رأس المال</h3><table class="rt">${row('بضاعة (بسعر الجملة)',f2(r2(cap1.val)))}${row('نقدي ومحافظ',f2(r2(cap1.cash)))}${row('دين الزبائن لك',f2(r2(cap1.cust)))}${row('دين الموردين عليك','-'+f2(r2(cap1.sup)))}${row('<b>رأس المال في نهاية الفترة</b>',`<b>${f2(r2(cap1.cap))}</b>`)}${row('التغيّر خلال الفترة',sg(cap1.cap-cap0.cap))}${row('نسبة التغيّر',cap0.cap>0?sg((cap1.cap-cap0.cap)/cap0.cap*100).replace(' ₪','%'):'—')}</table>
  <div class="mu">أسعار الجملة المعتمدة هي الحالية، والتغيّر في سعر الجملة لا يظهر هنا.</div>`}
-function dailyViewDate(v){dyd=v;dailyView()}
 /* ---------- البيع ---------- */
 const ctotal=()=>cart.reduce((s,l)=>{if(l.r)return s+l.n*l.pr;const i=find('items',l.id);return s+(i?i.sell*l.q:0)},0);
 function vSell(){
