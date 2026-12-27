@@ -758,8 +758,8 @@ function dailyBody(f,t){const swapped=f>t;if(swapped)[f,t]=[t,f];const A=new Dat
  const sv0=items.reduce((s,x)=>s+x.start*x.cost,0),sv1=items.reduce((s,x)=>s+x.end*x.cost,0);
  const itemSel=`<select onchange="dyItem=this.value;dailyView()"><option value="">— عرض حركة صنف معين —</option>${db.items.map(i=>`<option value="${i.id}" ${dyItem===i.id?'selected':''}>${esc(i.name)}</option>`).join('')}</select>`;
  return `<div class="mu" style="margin:6px 0">الفترة: ${days} ${days===1?'يوم':'أيام'} · من بداية ${f} إلى نهاية ${t}${swapped?' (تم ترتيب التاريخين تلقائياً لأن "من" بعد "إلى")':''}</div>
- <h3>📦 المخزون: الكمية عند 12 ليلاً في نهاية الفترة − الكمية عند 12 ليلاً قبلها</h3>
- ${active.map(x=>`<div class="card"><b>${esc(x.i.name)}</b><div class="row sp mu" style="margin-top:4px"><span>نهاية ${dyPrev(f)} (12 ليلاً)</span><span dir="ltr">${x.start} ${unit(x.i)}</span></div><div class="row sp mu"><span>نهاية ${t} (12 ليلاً)</span><span dir="ltr">${x.end} ${unit(x.i)}</span></div><div class="row sp"><b>الفرق</b><b class="${x.net<0?'bad':x.net>0?'ok':''}" dir="ltr">${x.net>0?'+':''}${x.net} ${unit(x.i)}</b></div></div>`).join('')||'<p class="mu">لا توجد تغييرات في المخزون في هذه الفترة</p>'}
+ <h3>📦 المخزون: الكمية الآن − الكمية أمس</h3>
+ ${active.map(x=>`<div class="card"><b>${esc(x.i.name)}</b><div dir="ltr" style="text-align:right;margin-top:4px;font-size:15px">${x.end} − ${x.start} = <b class="${x.net<0?'bad':x.net>0?'ok':''}">${x.net>0?'+':''}${x.net} ${unit(x.i)}</b></div></div>`).join('')||'<p class="mu">لا توجد تغييرات في المخزون في هذه الفترة</p>'}
  <h3>🔎 حركة صنف محدد</h3>${itemSel}${dyItem&&find('items',dyItem)?dyItemLog(find('items',dyItem),A,B):''}
  <h3>🧾 الزبائن (الدين)</h3><table class="rt">${row('في بداية الفترة',f2(r2(cap0.cust)))}${row('في نهاية الفترة',f2(r2(cap1.cust)))}${row('الفرق',cs(cap1.cust-cap0.cust))}</table>
  <h3>🚚 الموردون (ما عليك)</h3><table class="rt">${row('في بداية الفترة',f2(r2(cap0.sup)))}${row('في نهاية الفترة',f2(r2(cap1.sup)))}${row('الفرق',cs(cap1.sup-cap0.sup))}</table>
