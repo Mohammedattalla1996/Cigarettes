@@ -111,6 +111,23 @@ input,select,textarea{max-width:100%;min-width:0}
  .ov>.md{border-radius:18px;max-height:88%}
 }
 .favg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:6px 0}.favg button{white-space:normal;overflow-wrap:anywhere;min-height:44px;width:100%}
+
+/* ---------- طباعة / PDF احترافية (ورقة بيضاء) ---------- */
+#prn{--bg:#fff;--card:#fff;--tx:#1d1d1d;--mu:#555;--bd:#cfcfcf;--pr:#7a4a1c;--ok:#15803d;--bad:#c81e1e;background:#fff;color:#1d1d1d;padding:4px}
+#prn h2{color:#1d1d1d;font-size:17px;border-bottom:3px solid #7a4a1c;padding-bottom:6px;margin:0 0 6px}
+#prn p{color:#555;font-size:12px;margin:4px 0 10px}
+#prn h3{background:#f4ede3;color:#1d1d1d;border-right:4px solid #7a4a1c;padding:6px 8px;margin:14px 0 6px;font-size:13px}
+#prn .card{background:#fff;color:#1d1d1d;border:1px solid #cfcfcf;border-radius:6px;padding:6px 8px;margin:5px 0;page-break-inside:avoid}
+#prn .card b{color:#1d1d1d}
+#prn .mu{color:#555}
+#prn table{width:100%;border-collapse:collapse;margin:4px 0 8px}
+#prn th{background:#f4ede3;color:#1d1d1d;border:1px solid #cfcfcf;padding:5px;text-align:right;font-size:12px}
+#prn td{border:1px solid #cfcfcf;padding:5px;text-align:right;color:#1d1d1d;font-size:12px}
+#prn .ok{color:#15803d!important;font-weight:700}
+#prn .bad{color:#c81e1e!important;font-weight:700}
+#prn .pb{page-break-inside:avoid;margin-bottom:12px}
+#prn .row{display:flex;justify-content:space-between;align-items:center;gap:8px}
+#prn select,#prn input,#prn textarea,#prn .btn,#prn details{display:none!important}
 </style>
 </head>
 <body>
@@ -727,7 +744,7 @@ function dyItemLog(i,A,B){const start=dyStockAt(i,A);let run=start;const ev=item
  const lines=ev.map(e=>{const before=run,op=e.delta<0?'−':'+',abs=Math.abs(e.delta),after=Math.round((run+e.delta)*100)/100;run=after;return `<div class="row sp" style="border-bottom:1px solid var(--bd);padding:4px 0"><span class="mu">${e.d?tm(e.d):''} · ${esc(e.t)}</span><span dir="ltr" style="white-space:nowrap">${before} ${op} ${abs} = <b>${after}</b></span></div>`}).join('');
  return `<div class="card"><b>${esc(i.name)}</b><div class="mu">البداية ${start} ${unit(i)}</div>${lines||'<div class="mu">لا توجد حركات في هذه الفترة</div>'}<div class="row sp" style="margin-top:6px"><span>النتيجة النهائية</span><b>${run} ${unit(i)}</b></div><div class="row sp"><span class="mu">التغيّر خلال الفترة</span><b class="${run-start<0?'bad':run-start>0?'ok':''}">${run-start>0?'+':''}${Math.round((run-start)*100)/100} ${unit(i)}</b></div></div>`}
 function dailyBody(f,t){const swapped=f>t;if(swapped)[f,t]=[t,f];const A=new Date(f+'T00:00:00').getTime(),B=new Date(t+'T00:00:00').getTime()+864e5,inR=x=>x>=A&&x<B,r2=n=>Math.round(n*100)/100,sg=v=>(v>0?'+':'')+f2(r2(v)),f2=n=>(Math.round(n*100)/100)+' ₪';
- const days=Math.round((B-A)/864e5),cap0=dyCapAt(A),cap1=dyCapAt(B);
+ const days=Math.round((B-A)/864e5),cap0=dyCapAt(A),cap1=dyCapAt(B),cs=v=>`<span class="${v>0?'ok':v<0?'bad':''}" dir="ltr">${sg(v)}</span>`;
  const items=db.items.map(i=>{const ev=itemRows(i).filter(e=>inR(e.d)&&!e.open);
   const sold=-ev.filter(e=>e.t.startsWith('بيع')).reduce((s,e)=>s+e.delta,0),cons=-ev.filter(e=>e.t.startsWith('مصروف')).reduce((s,e)=>s+e.delta,0),
    rec=ev.filter(e=>e.delta>0&&!e.t.startsWith('بيع')).reduce((s,e)=>s+e.delta,0),start=dyStockAt(i,A),end=dyStockAt(i,B),net=r2(end-start),adj=r2(net-(rec-sold-cons));
@@ -744,10 +761,10 @@ function dailyBody(f,t){const swapped=f>t;if(swapped)[f,t]=[t,f];const A=new Dat
  <h3>📦 المخزون: الكمية عند 12 ليلاً في نهاية الفترة − الكمية عند 12 ليلاً قبلها</h3>
  ${active.map(x=>`<div class="card"><b>${esc(x.i.name)}</b><div class="row sp mu" style="margin-top:4px"><span>نهاية ${dyPrev(f)} (12 ليلاً)</span><span dir="ltr">${x.start} ${unit(x.i)}</span></div><div class="row sp mu"><span>نهاية ${t} (12 ليلاً)</span><span dir="ltr">${x.end} ${unit(x.i)}</span></div><div class="row sp"><b>الفرق</b><b class="${x.net<0?'bad':x.net>0?'ok':''}" dir="ltr">${x.net>0?'+':''}${x.net} ${unit(x.i)}</b></div></div>`).join('')||'<p class="mu">لا توجد تغييرات في المخزون في هذه الفترة</p>'}
  <h3>🔎 حركة صنف محدد</h3>${itemSel}${dyItem&&find('items',dyItem)?dyItemLog(find('items',dyItem),A,B):''}
- <h3>🧾 الزبائن (الدين)</h3><table class="rt">${row('في بداية الفترة',f2(r2(cap0.cust)))}${row('في نهاية الفترة',f2(r2(cap1.cust)))}${row('الفرق',sg(cap1.cust-cap0.cust))}</table>
- <h3>🚚 الموردون (ما عليك)</h3><table class="rt">${row('في بداية الفترة',f2(r2(cap0.sup)))}${row('في نهاية الفترة',f2(r2(cap1.sup)))}${row('الفرق',sg(cap1.sup-cap0.sup))}</table>
+ <h3>🧾 الزبائن (الدين)</h3><table class="rt">${row('في بداية الفترة',f2(r2(cap0.cust)))}${row('في نهاية الفترة',f2(r2(cap1.cust)))}${row('الفرق',cs(cap1.cust-cap0.cust))}</table>
+ <h3>🚚 الموردون (ما عليك)</h3><table class="rt">${row('في بداية الفترة',f2(r2(cap0.sup)))}${row('في نهاية الفترة',f2(r2(cap1.sup)))}${row('الفرق',cs(cap1.sup-cap0.sup))}</table>
  <h3>💰 الربح والاستهلاك</h3><table class="rt">${row('بضاعة مستهلكة بسعر الجملة',f2(r2(costUsed)))}${row('قيمتها بسعر البيع المسجل',f2(r2(saleVal)))}${row('الربح المتوقع بالسعر المسجل',f2(r2(saleVal-salesCost)))}${row('الربح الفعلي من المبيعات (بعد الخصم)',f2(r2(actual)))}</table>
- <h3>🏦 رأس المال</h3><table class="rt">${row('بضاعة (بسعر الجملة)',f2(r2(cap1.val)))}${row('نقدي ومحافظ',f2(r2(cap1.cash)))}${row('دين الزبائن لك',f2(r2(cap1.cust)))}${row('دين الموردين عليك','-'+f2(r2(cap1.sup)))}${row('<b>رأس المال في نهاية الفترة</b>',`<b>${f2(r2(cap1.cap))}</b>`)}${row('التغيّر خلال الفترة',sg(cap1.cap-cap0.cap))}${row('نسبة التغيّر',cap0.cap>0?sg((cap1.cap-cap0.cap)/cap0.cap*100).replace(' ₪','%'):'—')}</table>
+ <h3>🏦 رأس المال</h3><table class="rt">${row('بضاعة (بسعر الجملة)',f2(r2(cap1.val)))}${row('نقدي ومحافظ',f2(r2(cap1.cash)))}${row('دين الزبائن لك',f2(r2(cap1.cust)))}${row('دين الموردين عليك','-'+f2(r2(cap1.sup)))}${row('<b>رأس المال في نهاية الفترة</b>',`<b>${f2(r2(cap1.cap))}</b>`)}${row('التغيّر خلال الفترة',cs(cap1.cap-cap0.cap))}${row('نسبة التغيّر',cap0.cap>0?cs(Math.round((cap1.cap-cap0.cap)/cap0.cap*10000)/100).replace(' ₪','%'):'—')}</table>
  <div class="mu">أسعار الجملة المعتمدة هي الحالية، والتغيّر في سعر الجملة لا يظهر هنا.</div>`}
 /* ---------- البيع ---------- */
 const ctotal=()=>cart.reduce((s,l)=>{if(l.r)return s+l.n*l.pr;const i=find('items',l.id);return s+(i?i.sell*l.q:0)},0);
