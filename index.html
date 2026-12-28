@@ -757,22 +757,20 @@ function dailyBody(f,t,full){const swapped=f>t;if(swapped)[f,t]=[t,f];const A=ne
  const vS=c0.val,vE=c1.val,dStock=r2(vE-vS);
  const dCust=r2(c1.cust-c0.cust),dSupBy=r2(c0.sup-c1.sup),dBal=r2(c1.cash-c0.cash),capS=c0.cap,capE=c1.cap,dCap=r2(capE-capS);
  const row=(a,b)=>`<tr><td>${a}</td><td><b>${b}</b></td></tr>`;
- const totals=`<h3>📊 ملخص الفترة</h3><table class="rt">
-  ${row('قيمة المخزون بسعر الجملة: بداية الفترة',f2(r2(vS)))}${row('قيمة المخزون بسعر الجملة: نهاية الفترة',f2(r2(vE)))}${row('<b>التغيّر في المخزون</b>',cs(dStock))}
-  ${row('قيمة دين الزبائن: بداية الفترة',f2(r2(c0.cust)))}${row('قيمة دين الزبائن: نهاية الفترة',f2(r2(c1.cust)))}${row('<b>التغيّر في الدين</b>',cs(dCust))}
-  ${row('دين الموردين: أول الفترة',f2(r2(c0.sup)))}${row('دين الموردين: نهاية الفترة',f2(r2(c1.sup)))}${row('<b>التغيّر في دين الموردين</b>',cs(dSupBy))}
-  ${row('إجمالي الرصيد المسجل: بداية الفترة',f2(r2(c0.cash)))}${row('إجمالي الرصيد المسجل: نهاية الفترة',f2(r2(c1.cash)))}${row('<b>التغيّر في الرصيد</b>',cs(dBal))}
-  ${row('رأس المال في بداية الفترة',f2(r2(capS)))}${row('رأس المال في نهاية الفترة',f2(r2(capE)))}${row('<b>التغيّر في رأس المال</b>',cs(dCap))}
-  ${row('نسبة التغيّر في رأس المال',capS>0?cs(Math.round(dCap/capS*10000)/100).replace(' ₪','%'):'—')}</table>
-  <div class="mu">رأس المال = المخزون بسعر الجملة + الرصيد المسجل + دين الزبائن − دين الموردين. الفترة: من بداية ${f} إلى نهاية ${t}${days?' ('+days+' '+(days===1?'يوم':'أيام')+')':''}${swapped?' — تم ترتيب التاريخين تلقائياً':''}.</div>`;
  const stockList=full?
-  `<h3>📦 كل الأصناف: الكمية الآن − الكمية أمس</h3>${active.map(x=>`<div class="card"><b>${esc(x.i.name)}</b><div dir="ltr" style="text-align:right;margin-top:4px">${x.end} − ${x.start} = <b class="${x.net<0?'bad':x.net>0?'ok':''}">${x.net>0?'+':''}${x.net} ${unit(x.i)}</b></div></div>`).join('')||'<p class="mu">لا توجد أصناف</p>'}`
-  :'';
+  `<h3>📦 كل الأصناف: الكمية الآن − الكمية أمس</h3>${active.map(x=>`<div class="card"><b>${esc(x.i.name)}</b><div dir="ltr" style="text-align:right;margin-top:4px">${x.end} − ${x.start} = <b class="${x.net<0?'bad':x.net>0?'ok':''}">${x.net>0?'+':''}${x.net} ${unit(x.i)}</b></div></div>`).join('')||'<p class="mu">لا توجد أصناف</p>'}`:'';
  const search=full?'':`<h3>🔎 ابحث عن صنف</h3><input list="dyl" placeholder="اكتب اسم الصنف" value="${dyItem&&find('items',dyItem)?esc(find('items',dyItem).name):''}" onchange="dyPickItem(this.value)"><datalist id="dyl">${db.items.map(i=>`<option value="${esc(i.name)}">`).join('')}</datalist>`;
  const one=(!full&&dyItem&&find('items',dyItem))?(()=>{const i=find('items',dyItem),x=items.find(y=>y.i.id===dyItem);return `<div class="card"><b>${esc(i.name)}</b><div dir="ltr" style="text-align:right;margin-top:4px;font-size:15px">${x.end} − ${x.start} = <b class="${x.net<0?'bad':x.net>0?'ok':''}">${x.net>0?'+':''}${x.net} ${unit(i)}</b></div></div>${dyItemLog(i,A,B)}`})():'';
  const logs=full?active.map(x=>`<div class="pb"><h3>حركة ${esc(x.i.name)}</h3>${dyItemLog(x.i,A,B)}</div>`).join(''):'';
- const pr=`<h3>💰 الربح والاستهلاك</h3><table class="rt">${row('بضاعة مستهلكة بسعر الجملة',f2(r2(costUsed)))}${row('قيمتها بسعر البيع المسجل',f2(r2(saleVal)))}${row('الربح المتوقع بالسعر المسجل',f2(r2(saleVal-salesCost)))}${row('الربح الفعلي من المبيعات (بعد الخصم)',f2(r2(actual)))}</table>`;
- return totals+stockList+search+one+(full?logs:'')+pr}
+ const pct=capS>0?cs(Math.round(dCap/capS*10000)/100).replace(' ₪','%'):'—';
+ const sec=(h,body)=>`<h3>${h}</h3><table class="rt">${body}</table>`;
+ const stockSec=`<h3>📦 المخزون</h3>${search}${one}${stockList}<table class="rt">${row('إجمالي المخزون بسعر الجملة في بداية الفترة',f2(r2(vS)))}${row('إجمالي المخزون بسعر الجملة في نهاية الفترة',f2(r2(vE)))}${row('<b>التغيّر في المخزون</b>',cs(dStock))}</table>`;
+ const custSec=sec('🧾 الزبائن',row('دين الزبائن في بداية الفترة',f2(r2(c0.cust)))+row('دين الزبائن في نهاية الفترة',f2(r2(c1.cust)))+row('<b>التغيّر في الدين</b>',cs(dCust)));
+ const supSec=sec('🚚 الموردون',row('ما عليك للموردين في بداية الفترة',f2(r2(c0.sup)))+row('ما عليك للموردين في نهاية الفترة',f2(r2(c1.sup)))+row('<b>الفرق (أول الفترة − نهايتها)</b>',cs(dSupBy)));
+ const balSec=sec('💰 الرصيد',row('مجموع الرصيد المسجل في بداية الفترة',f2(r2(c0.cash)))+row('مجموع الرصيد المسجل في نهاية الفترة',f2(r2(c1.cash)))+row('<b>التغيّر في الرصيد</b>',cs(dBal)));
+ const profSec=sec('💵 الربح',row('البضاعة المستهلكة بسعر الجملة (المباع والمستهلك)',f2(r2(costUsed)))+row('قيمتها بسعر البيع المسجل',f2(r2(saleVal)))+row('الربح المتوقع بالسعر المسجل',f2(r2(saleVal-salesCost)))+row('<b>الربح الفعلي (الزيادة أو النقص في رأس المال)</b>',cs(dCap)));
+ const capSec=sec('🏦 رأس المال',row('البضاعة (بسعر الجملة)',f2(r2(vE)))+row('النقدي والمحافظ',f2(r2(c1.cash)))+row('دين الزبائن',f2(r2(c1.cust)))+row('دين الموردين','-'+f2(r2(c1.sup)))+row('<b>رأس المال الإجمالي في نهاية الفترة</b>',`<b>${f2(r2(capE))}</b>`)+row('رأس المال في بداية الفترة',f2(r2(capS)))+row('<b>التغيّر خلال الفترة</b>',cs(dCap))+row('النسبة',pct))+`<div class="mu">الفترة: من بداية ${f} إلى نهاية ${t}${days?' ('+days+' '+(days===1?'يوم':'أيام')+')':''}${swapped?' — تم ترتيب التاريخين تلقائياً':''}</div>`;
+ return stockSec+(full?logs:'')+custSec+supSec+balSec+profSec+capSec}
 
 /* ---------- البيع ---------- */
 const ctotal=()=>cart.reduce((s,l)=>{if(l.r)return s+l.n*l.pr;const i=find('items',l.id);return s+(i?i.sell*l.q:0)},0);
